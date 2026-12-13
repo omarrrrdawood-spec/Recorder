@@ -1,1 +1,61 @@
+name: Record Radio Stream
 
+on:
+  workflow_dispatch:
+    inputs:
+      stream_url:
+        description: 'رابط البث المباشر (Stream URL)'
+        required: true
+        type: string
+
+      duration:
+        description: 'مدة التسجيل (ساعات:دقائق:ثواني)'
+        required: true
+        default: '00:30:00'
+        type: string
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Record Original Audio Stream
+        env:
+          STREAM_URL: ${{ inputs.stream_url }}
+          DURATION: ${{ inputs.duration }}
+        run: |
+          DATE=$(date +'%Y-%m-%d_%H-%M-%S')
+
+          OUTPUT="recording_${DATE}.mka"
+
+          ffmpeg -hide_banner -y \
+            -i "$STREAM_URL" \
+            -map 0:a:0 \
+            -vn \
+            -c:a copy \
+            -t "$DURATION" \
+            -f matroska \
+            "$OUTPUT"
+
+          echo "OUTPUT_FILE=$OUTPUT" >> "$GITHUB_ENV"
+
+      - name: Upload Recording
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: radio-recording-${{ github.run_number }}
+          path: ${{ env.OUTPUT_FILE }}
+          retention-days: 14
+
+      - name: Generate Direct Download Link
+        run: |
+          echo "## Radio Recording" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Download Recording](${{ steps.upload.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Recording: ${{ env.OUTPUT_FILE }}" >> "$GITHUB_STEP_SUMMARY" 
